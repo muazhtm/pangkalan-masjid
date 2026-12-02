@@ -264,3 +264,10 @@ legend { padding: 0; font-size: 13px; color: var(--mut); margin-bottom: 6px; }
 .jd form { margin: 0; }
 .jd .btns { align-items: center; }
 .jd a, .jd a div { text-decoration: none; }
+/* Passkey */
+.pk-masuk { margin: 4px 0 8px; }
+.pk-masuk .btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.pk-masuk .atau { text-align: center; margin: 10px 0 0; }
+#pk-daftar { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.pk-r { justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line, #e5e5e0); }
+[hidden] { display: none !important; }

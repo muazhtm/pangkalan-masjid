@@ -1,4 +1,5 @@
 import { esc, waNumber, fmtRM } from './util.js';
+import { senarai as senaraiPasskey } from './passkey.js';
 import { JENIS, STATUS, KEADAAN, SALURAN, TUJUAN, WA_TUJUAN, STATUS_PIC, JENIS_DOK, JENIS_BARANG, PENGGUNAAN, labelStatus, NEGERI, DAERAH, lokasiTeks } from './config.js';
 
 let currentUser = null;
@@ -42,6 +43,7 @@ const I = {
   tetapan: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   keluar: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
   telefon: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  capjari: '<path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>',
   titis: '<path d="M12 2.7s7 7.2 7 12a7 7 0 0 1-14 0c0-4.8 7-12 7-12z"/>',
   ulang: '<path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
   peta: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
@@ -72,7 +74,7 @@ export function layout(title, body, { nav = true, active = '', cls = '' } = {}) 
 <link rel="apple-touch-icon" href="/static/img/ikon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>${esc(title)} · Pangkalan Masjid</title>
-<link rel="stylesheet" href="/static/style.css?v=4">
+<link rel="stylesheet" href="/static/style.css?v=5">
 </head><body class="${nav ? 'has-nav' : 'no-nav'} ${cls}">
 ${nav ? `<aside class="side">
 <a href="/" class="side-logo"><img src="/static/img/logo_mendatar.png" alt="Al Haromain Carpets &amp; Services"></a>
@@ -81,7 +83,7 @@ ${nav ? `<aside class="side">
 </aside>` : ''}
 <div class="page">${body}</div>
 ${nav ? `<nav aria-label="Menu utama" class="bottom-nav">${links()}</nav>` : ''}
-<script src="/static/app.js?v=2"></script>
+<script src="/static/app.js?v=3"></script>
 </body></html>`;
 }
 
@@ -100,8 +102,10 @@ export function loginPage(error = '', nama = 'abuabbas') {
 <div class="login-form"><form method="post" action="/login">
 <h1>Pangkalan Masjid</h1><p class="muted">Log masuk untuk teruskan.</p>
 ${errBox(error)}
+<div class="pk-masuk" data-pk hidden><button type="button" class="btn block" id="pk-masuk">${icon('capjari', 20)} Log masuk dengan cap jari / Face ID</button>
+<p class="err small" id="pk-ralat" aria-live="polite"></p><p class="atau muted small">atau guna kata laluan</p></div>
 <label>Nama pengguna<input name="nama_pengguna" value="${esc(nama)}" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-<label>Kata laluan<input type="password" name="kata_laluan" autocomplete="current-password" autofocus required></label>
+<label>Kata laluan<input type="password" name="kata_laluan" autocomplete="current-password" required></label>
 <button class="btn block">Log masuk</button>
 <p class="muted small">5 kali salah, log masuk dikunci 15 minit.</p>
 </form></div></div>`, { nav: false, cls: 'login-body' });
@@ -130,7 +134,7 @@ export function dashboardPage({ tarikh, items, stats, total, hayat, awal, keutam
   const body = `<header class="hero">
 <div class="hero-top"><img class="hero-logo" src="/static/img/logo_mendatar.png" alt="Al Haromain Carpets &amp; Services"><form method="post" action="/logout"><button class="icon-btn" aria-label="Keluar">${icon('keluar')}</button></form></div>
 <div class="hero-line"><div class="hero-date">${tarikhPanjang(tarikh)}</div>
-<h1>Assalamualaikum, ${esc(currentUser?.nama || 'Abu Abbas')}</h1>
+<h1>Assalamualaikum${currentUser?.nama ? ', ' + esc(currentUser.nama) : ''}</h1>
 <div class="pill"><b>${items.length}</b>tindakan hari ini</div></div>
 </header>
 <div class="lift">
@@ -559,6 +563,7 @@ ${result ? `<div class="ok-box"><b>${result.tambah}</b> rekod ditambah, ${result
 
 // ---------------- Tetapan ----------------
 export function tetapanPage(s, ok = '', error = '') {
+  const pk = currentUser ? senaraiPasskey(currentUser.id) : [];
   const body = `${ph({ back: '/data', backText: 'Data', title: 'Tetapan', sub: 'Perkara perniagaan yang awak ubah sendiri, tanpa pengaturcara.' })}
 <div class="pad stack narrow-col">
 ${ok ? `<p class="ok-box">${esc(ok)}</p>` : ''}${errBox(error)}
@@ -579,13 +584,26 @@ ${STATUS.map((st, i) => `<label>${i + 1}. asal: ${esc(st)}<input name="status_${
 </section>
 <button class="btn block">Simpan tetapan</button>
 </form>
+<section class="panel form" id="passkey"><h2>Cap jari / Face ID</h2>
+<p class="muted small">Log masuk di telefon dengan cap jari (Android) atau Face ID (iPhone), tanpa taip kata laluan. Aktifkan sekali pada setiap telefon. Kata laluan kekal untuk PC dan jika telefon hilang.</p>
+${pk.length ? `<div class="stack-s">${pk.map((k) => `<div class="row small pk-r"><span><b>${esc(k.nama || 'Peranti')}</b><br><span class="muted">didaftar ${tarikhMy(k.dicipta.slice(0, 10))}${k.terakhir_guna ? ` · terakhir guna ${tarikhMy(k.terakhir_guna.slice(0, 10))}` : ' · belum digunakan'}</span></span>
+<form method="post" action="/tetapan/passkey/padam" data-confirm="Buang ${esc(k.nama || 'peranti ini')}? Selepas ini peranti itu perlu kata laluan."><input type="hidden" name="id" value="${esc(k.id)}"><button class="linklike danger">Buang</button></form></div>`).join('')}</div>` : '<p class="small">Belum ada peranti didaftar.</p>'}
+<div class="stack-s" data-pk hidden>
+<label>Kata laluan semasa (untuk sahkan)<input type="password" id="pk-kata" autocomplete="current-password"></label>
+<button type="button" class="btn block" id="pk-daftar">${icon('capjari', 20)} Aktifkan pada peranti ini</button>
+<p class="small" id="pk-mesej" aria-live="polite"></p></div>
+<p class="muted small" data-pk-tiada>Pelayar ini tidak menyokong cap jari / Face ID. Buka app ini dalam Chrome (Android) atau Safari (iPhone).</p>
+</section>
+<form method="post" action="/tetapan/nama" class="panel form"><h2>Nama paparan</h2>
+<label>Nama di skrin Hari ini (Assalamualaikum, …)<input name="nama" value="${esc(currentUser?.nama || '')}" maxlength="60" placeholder="kosongkan untuk tiada nama"></label>
+<button class="btn ghost block">Simpan nama</button></form>
 <form method="post" action="/tetapan/kata-laluan" class="panel form"><h2>Tukar kata laluan</h2>
 <input type="hidden" name="nama_pengguna" value="${esc(currentUser?.nama_pengguna || '')}" autocomplete="username">
 <label>Kata laluan semasa<input type="password" name="semasa" autocomplete="current-password" required></label>
 <label>Kata laluan baharu (min 8 aksara)<input type="password" name="baru" autocomplete="new-password" minlength="8" required></label>
 <label>Ulang kata laluan baharu<input type="password" name="ulang" autocomplete="new-password" minlength="8" required></label>
 <button class="btn ghost block">Tukar kata laluan</button>
-<p class="muted small">Nama pengguna: <b>${esc(currentUser?.nama_pengguna || '')}</b>. Selepas tukar, peranti lain perlu log masuk semula. Face ID akan ditambah selepas app dipasang di crm.alharomain.my (HTTPS).</p>
+<p class="muted small">Nama pengguna: <b>${esc(currentUser?.nama_pengguna || '')}</b>. Selepas tukar, peranti lain perlu log masuk semula (cap jari / Face ID tetap berfungsi).</p>
 </form>
 </div>`;
   return layout('Tetapan', body, { active: 'tetapan' });

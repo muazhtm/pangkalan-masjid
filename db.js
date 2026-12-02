@@ -186,6 +186,22 @@ const migrations = [
       CREATE INDEX IF NOT EXISTS idx_tempahan_tarikh ON tempahan(tarikh);
     `);
   },
+  // v8: passkey (cap jari / Face ID) untuk log masuk. Kata laluan kekal sebagai sandaran.
+  () => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS passkey (
+        id TEXT PRIMARY KEY,               -- credential ID (base64url)
+        pengguna_id INTEGER NOT NULL REFERENCES pengguna(id) ON DELETE CASCADE,
+        kunci_awam BLOB NOT NULL,
+        kiraan INTEGER NOT NULL DEFAULT 0,
+        transports TEXT,
+        nama TEXT,
+        dicipta TEXT NOT NULL DEFAULT (datetime('now')),
+        terakhir_guna TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_passkey_pengguna ON passkey(pengguna_id);
+    `);
+  },
 ];
 
 // "Keluasan (senarai 2024): 14,320 kp" -> 14320. Ambil yang pertama sahaja.
