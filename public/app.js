@@ -108,3 +108,89 @@
     draw();
   });
 })();
+
+// ---------- Passkey: cap jari / Face ID ----------
+(function () {
+  var ada = !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
+  document.querySelectorAll('[data-pk]').forEach(function (el) { el.hidden = !ada; });
+  document.querySelectorAll('[data-pk-tiada]').forEach(function (el) { el.hidden = ada; });
+  if (!ada) return;
+
+  function keBuf(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u.buffer;
+  }
+  function keB64(buf) {
+    var u = new Uint8Array(buf), bin = '';
+    for (var i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function hantar(url, data) {
+    return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.ralat || 'Ralat pelayan.'); return j; }); });
+  }
+  function ralatMesra(e) {
+    if (e && e.name === 'NotAllowedError') return 'Dibatalkan atau tamat masa. Cuba lagi.';
+    if (e && e.name === 'InvalidStateError') return 'Peranti ini sudah didaftar.';
+    return (e && e.message) || 'Tidak berjaya.';
+  }
+
+  // Daftar (Tetapan)
+  var btnD = document.getElementById('pk-daftar');
+  if (btnD) btnD.addEventListener('click', function () {
+    var msg = document.getElementById('pk-mesej');
+    msg.textContent = ''; btnD.disabled = true;
+    hantar('/passkey/daftar/mula', { kata_laluan: document.getElementById('pk-kata').value })
+      .then(function (o) {
+        o.challenge = keBuf(o.challenge);
+        o.user.id = keBuf(o.user.id);
+        (o.excludeCredentials || []).forEach(function (c) { c.id = keBuf(c.id); });
+        return navigator.credentials.create({ publicKey: o });
+      })
+      .then(function (c) {
+        return hantar('/passkey/daftar/selesai', {
+          id: c.id, rawId: keB64(c.rawId), type: c.type,
+          clientExtensionResults: c.getClientExtensionResults ? c.getClientExtensionResults() : {},
+          authenticatorAttachment: c.authenticatorAttachment || undefined,
+          response: {
+            clientDataJSON: keB64(c.response.clientDataJSON),
+            attestationObject: keB64(c.response.attestationObject),
+            transports: c.response.getTransports ? c.response.getTransports() : [],
+          },
+        });
+      })
+      .then(function () { location.href = '/tetapan#passkey'; location.reload(); })
+      .catch(function (e) { msg.textContent = ralatMesra(e); msg.className = 'small err'; btnD.disabled = false; });
+  });
+
+  // Log masuk
+  var btnM = document.getElementById('pk-masuk');
+  if (btnM) btnM.addEventListener('click', function () {
+    var err = document.getElementById('pk-ralat');
+    err.textContent = ''; btnM.disabled = true;
+    hantar('/passkey/masuk/mula')
+      .then(function (o) {
+        o.challenge = keBuf(o.challenge);
+        (o.allowCredentials || []).forEach(function (c) { c.id = keBuf(c.id); });
+        return navigator.credentials.get({ publicKey: o });
+      })
+      .then(function (c) {
+        return hantar('/passkey/masuk/selesai', {
+          id: c.id, rawId: keB64(c.rawId), type: c.type,
+          clientExtensionResults: c.getClientExtensionResults ? c.getClientExtensionResults() : {},
+          authenticatorAttachment: c.authenticatorAttachment || undefined,
+          response: {
+            clientDataJSON: keB64(c.response.clientDataJSON),
+            authenticatorData: keB64(c.response.authenticatorData),
+            signature: keB64(c.response.signature),
+            userHandle: c.response.userHandle ? keB64(c.response.userHandle) : undefined,
+          },
+        });
+      })
+      .then(function () { location.href = '/'; })
+      .catch(function (e) { err.textContent = ralatMesra(e); btnM.disabled = false; });
+  });
+})();

@@ -11,6 +11,7 @@ import {
 } from './config.js';
 import { txt, intOrNull, posId, dateOrNull, arr, waNumber, parseCsv, csvCell, likeEscape, senOrNull, fmtRM } from './util.js';
 import * as auth from './auth.js';
+import * as PK from './passkey.js';
 import * as V from './views.js';
 import { writeTarGz, listUploads } from './backup.js';
 
@@ -55,6 +56,27 @@ app.post('/login', (req, res) => {
   }
   auth.recordFail(ip);
   res.status(401).send(V.loginPage('Nama pengguna atau kata laluan salah.', nama));
+});
+// ---------- Passkey (cap jari / Face ID) ----------
+// JSON sahaja: pelayar tidak boleh hantar JSON dari laman lain tanpa kebenaran CORS, jadi selamat dari CSRF.
+app.use('/passkey', (req, res, next) => (req.method === 'POST' && !req.is('application/json') ? res.status(415).json({ ralat: 'JSON sahaja.' }) : next()), express.json({ limit: '64kb' }));
+const pkCookie = (req) => auth.parseCookies(req).pk;
+app.post('/passkey/masuk/mula', async (req, res) => {
+  if (auth.isLocked(req.ip)) return res.status(429).json({ ralat: 'Terlalu banyak percubaan. Cuba lagi selepas 15 minit.' });
+  const { options, id } = await PK.mulaMasuk(req);
+  res.set('Set-Cookie', PK.cabaranCookie(id, 300)).json(options);
+});
+app.post('/passkey/masuk/selesai', async (req, res) => {
+  const ip = req.ip;
+  if (auth.isLocked(ip)) return res.status(429).json({ ralat: 'Terlalu banyak percubaan. Cuba lagi selepas 15 minit.' });
+  try {
+    const u = await PK.selesaiMasuk(req, pkCookie(req), req.body);
+    auth.clearFails(ip);
+    res.set('Set-Cookie', [PK.cabaranCookie('', 0), auth.cookieHeader(auth.makeSession(u), auth.SESSION_DAYS * 86400)]).json({ ok: true });
+  } catch (e) {
+    auth.recordFail(ip);
+    res.status(401).json({ ralat: e.message || 'Pengesahan gagal.' });
+  }
 });
 app.post('/logout', (req, res) => {
   res.set('Set-Cookie', auth.cookieHeader('', 0));
@@ -916,7 +938,8 @@ app.get('/sandaran-penuh.tar.gz', async (req, res, next) => {
 });
 
 // ---------- Tetapan ----------
-app.get('/tetapan', (req, res) => res.send(V.tetapanPage(semuaTetapan(), req.query.ok === '1' ? 'Tetapan disimpan.' : req.query.ok === 'kl' ? 'Kata laluan ditukar.' : '')));
+const OK_TETAPAN = { 1: 'Tetapan disimpan.', kl: 'Kata laluan ditukar.', pk: 'Passkey dipadam dari app.', nama: 'Nama paparan disimpan.' };
+app.get('/tetapan', (req, res) => res.send(V.tetapanPage(semuaTetapan(), OK_TETAPAN[req.query.ok] || '')));
 
 app.post('/tetapan', (req, res) => {
   const b = req.body;
@@ -939,6 +962,29 @@ app.post('/tetapan', (req, res) => {
   if (errs.length) return res.status(400).send(V.tetapanPage({ ...semuaTetapan(), ...b }, '', errs.join(' ')));
   simpanTetapan(out);
   res.redirect(303, '/tetapan?ok=1');
+});
+
+app.post('/passkey/daftar/mula', async (req, res) => {
+  if (!auth.checkPassword(req.user.id, req.body?.kata_laluan)) return res.status(400).json({ ralat: 'Kata laluan semasa salah.' });
+  const { options, id } = await PK.mulaDaftar(req, req.user);
+  res.set('Set-Cookie', PK.cabaranCookie(id, 300)).json(options);
+});
+app.post('/passkey/daftar/selesai', async (req, res) => {
+  try {
+    await PK.selesaiDaftar(req, req.user, pkCookie(req), req.body);
+    res.set('Set-Cookie', PK.cabaranCookie('', 0)).json({ ok: true });
+  } catch (e) {
+    res.status(400).json({ ralat: e.message || 'Pendaftaran gagal.' });
+  }
+});
+app.post('/tetapan/passkey/padam', (req, res) => {
+  PK.padam(req.user.id, req.body.id);
+  res.redirect(303, '/tetapan?ok=pk');
+});
+app.post('/tetapan/nama', (req, res) => {
+  const nama = txt(req.body.nama, 60);
+  db.prepare('UPDATE pengguna SET nama = ? WHERE id = ?').run(nama, req.user.id);
+  res.redirect(303, '/tetapan?ok=nama');
 });
 
 app.post('/tetapan/kata-laluan', (req, res) => {

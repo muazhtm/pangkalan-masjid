@@ -12,7 +12,7 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { pass++; console
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'masjid-'));
 const PORT = 3100 + Math.floor(Math.random() * 500);
 const base = `http://127.0.0.1:${PORT}`;
-const srv = spawn(process.execPath, ['--no-warnings', 'server.js'], { env: { ...process.env, DATA_DIR: dir, PORT: String(PORT), APP_PASSWORD: 'kata-uji-12345' }, stdio: ['ignore', 'pipe', 'inherit'] });
+const srv = spawn(process.execPath, ['--no-warnings', 'server.js'], { env: { ...process.env, DATA_DIR: dir, PORT: String(PORT), APP_PASSWORD: 'kata-uji-12345', TRUST_PROXY: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((res, rej) => { srv.stdout.on('data', (d) => /http:/.test(String(d)) && res()); srv.on('exit', (c) => rej(new Error('server keluar ' + c))); setTimeout(() => rej(new Error('server lambat')), 8000); });
 
 let cookie = '';
@@ -55,8 +55,11 @@ await ok('kata laluan betul', async () => {
 await ok('cookie palsu ditolak', async () => { const r = await fetch(base + '/', { redirect: 'manual', headers: { cookie: 'sesi=1.1.9999999999999.abcd' } }); assert.equal(r.status, 303); });
 await ok('lock selepas 5 gagal', async () => {
   let last;
-  for (let i = 0; i < 6; i++) last = await fetch(base + '/login', { redirect: 'manual', ...form({ nama_pengguna: 'abuabbas', kata_laluan: 'x' + i }) });
+  // IP berasingan (melalui proksi) supaya ujian lain tidak terkunci
+  const f = form({ nama_pengguna: 'abuabbas', kata_laluan: 'x' });
+  for (let i = 0; i < 6; i++) last = await fetch(base + '/login', { redirect: 'manual', ...f, headers: { ...f.headers, 'x-forwarded-for': '10.9.9.9' } });
   assert.equal(last.status, 429);
+  assert.equal((await fetch(base + '/passkey/masuk/mula', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.9.9.9' }, body: '{}' })).status, 429, 'passkey ikut kunci yang sama');
 });
 
 console.log('Rekod');
@@ -570,6 +573,86 @@ await ok('migrasi v6: keluasan dari catatan, cucian terakhir jadi sejarah, idemp
   fs.rmSync(d2, { recursive: true, force: true });
   assert.deepEqual(JSON.parse(String(out2)), [{ keluasan_kp: 9500 }, { n: 1 }]);
 });
+
+console.log('Passkey (cap jari / Face ID)');
+{
+  // Pengesah perisian: kunci EC P-256, format attestation "none" (sama seperti telefon sebenar)
+  const cbor = (v) => {
+    const head = (major, n) => n < 24 ? Buffer.from([(major << 5) | n]) : n < 256 ? Buffer.from([(major << 5) | 24, n]) : Buffer.from([(major << 5) | 25, n >> 8, n & 255]);
+    if (typeof v === 'number') return v >= 0 ? head(0, v) : head(1, -1 - v);
+    if (typeof v === 'string') { const b = Buffer.from(v); return Buffer.concat([head(3, b.length), b]); }
+    if (Buffer.isBuffer(v)) return Buffer.concat([head(2, v.length), v]);
+    if (v instanceof Map) return Buffer.concat([head(5, v.size), ...[...v].flatMap(([k, x]) => [cbor(k), cbor(x)])]);
+    throw new Error('cbor');
+  };
+  const b64u = (b) => Buffer.from(b).toString('base64url');
+  const sha = (b) => crypto.createHash('sha256').update(b).digest();
+  const crypto = await import('node:crypto');
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const jwk = publicKey.export({ format: 'jwk' });
+  const credId = crypto.randomBytes(16);
+  const rpId = '127.0.0.1';
+  const origin = base;
+  let counter = 0;
+  const authData = (flags, withCred) => {
+    const cnt = Buffer.alloc(4); cnt.writeUInt32BE(++counter);
+    const parts = [sha(rpId), Buffer.from([flags]), cnt];
+    if (withCred) {
+      const cose = cbor(new Map([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(jwk.x, 'base64url')], [-3, Buffer.from(jwk.y, 'base64url')]]));
+      const len = Buffer.alloc(2); len.writeUInt16BE(credId.length);
+      parts.push(Buffer.alloc(16), len, credId, cose);
+    }
+    return Buffer.concat(parts);
+  };
+  const json = (p, data, c = cookie) => fetch(base + p, { method: 'POST', redirect: 'manual', headers: { cookie: c, 'content-type': 'application/json' }, body: JSON.stringify(data) });
+  const pkOf = (r) => (r.headers.getSetCookie().find((x) => x.startsWith('pk=')) || '').split(';')[0];
+
+  await ok('passkey: daftar perlu kata laluan & JSON sahaja', async () => {
+    assert.equal((await json('/passkey/daftar/mula', { kata_laluan: 'salah' })).status, 400);
+    assert.equal((await req('/passkey/daftar/mula', form({ kata_laluan: 'baharu-12345' }))).status, 415, 'borang (CSRF) ditolak');
+  });
+  await ok('passkey: daftar, log masuk, buang', async () => {
+    let r = await json('/passkey/daftar/mula', { kata_laluan: 'baharu-12345' });
+    assert.equal(r.status, 200);
+    const opt = await r.json();
+    assert.equal(opt.authenticatorSelection.userVerification, 'required');
+    const pk = pkOf(r);
+    const cd = Buffer.from(JSON.stringify({ type: 'webauthn.create', challenge: opt.challenge, origin }));
+    const att = cbor(new Map([['fmt', 'none'], ['attStmt', new Map()], ['authData', authData(0x45, true)]]));
+    r = await json('/passkey/daftar/selesai', { id: b64u(credId), rawId: b64u(credId), type: 'public-key', clientExtensionResults: {}, response: { clientDataJSON: b64u(cd), attestationObject: b64u(att), transports: ['internal'] } }, `${cookie}; ${pk}`);
+    assert.equal(r.status, 200, await r.text());
+    assert.ok((await (await req('/tetapan')).text()).includes('belum digunakan'));
+
+    // Log masuk tanpa sesi
+    const masuk = async (tukarTandatangan = false) => {
+      const m = await json('/passkey/masuk/mula', {}, '');
+      const o = await m.json();
+      const ad = authData(0x05, false);
+      const cd2 = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: o.challenge, origin }));
+      let sig = crypto.sign('sha256', Buffer.concat([ad, sha(cd2)]), privateKey);
+      if (tukarTandatangan) sig = crypto.sign('sha256', Buffer.from('lain'), privateKey);
+      return json('/passkey/masuk/selesai', { id: b64u(credId), rawId: b64u(credId), type: 'public-key', clientExtensionResults: {}, response: { clientDataJSON: b64u(cd2), authenticatorData: b64u(ad), signature: b64u(sig) } }, pkOf(m));
+    };
+    assert.equal((await masuk(true)).status, 401, 'tandatangan palsu ditolak');
+    const ok2 = await masuk();
+    assert.equal(ok2.status, 200);
+    const sesi = ok2.headers.getSetCookie().find((x) => x.startsWith('sesi=')).split(';')[0];
+    assert.equal((await fetch(base + '/', { headers: { cookie: sesi } })).status, 200, 'sesi passkey sah');
+    const tet = await (await req('/tetapan')).text();
+    assert.ok(tet.includes('terakhir guna'));
+
+    // Buang dari app -> tidak boleh log masuk lagi
+    const id = tet.match(/name="id" value="([^"]+)"/)[1];
+    assert.equal((await req('/tetapan/passkey/padam', form({ id }))).status, 303);
+    assert.equal((await masuk()).status, 401);
+  });
+  await ok('nama paparan boleh diubah / dikosongkan', async () => {
+    await req('/tetapan/nama', form({ nama: 'Reza' }));
+    assert.ok((await (await req('/')).text()).includes('Assalamualaikum, Reza'));
+    await req('/tetapan/nama', form({ nama: '' }));
+    assert.ok((await (await req('/')).text()).includes('Assalamualaikum</h1>'));
+  });
+}
 
 console.log('Padam');
 await ok('padam lawatan buang fail foto', async () => {
