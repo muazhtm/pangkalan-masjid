@@ -71,7 +71,8 @@ export function layout(title, body, { nav = true, active = '', cls = '' } = {}) 
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14532D">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/static/img/ikon.png">
+<link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" href="/static/img/ikon.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>${esc(title)} · Pangkalan Masjid</title>
 <link rel="stylesheet" href="/static/style.css?v=5">

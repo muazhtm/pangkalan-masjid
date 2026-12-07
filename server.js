@@ -35,8 +35,11 @@ app.use('/static', express.static(path.join(ROOT, 'public'), { maxAge: '1h' }));
 app.get('/manifest.webmanifest', (req, res) => {
   res.type('application/manifest+json').send(JSON.stringify({
     name: 'Pangkalan Masjid', short_name: 'Masjid', start_url: '/', display: 'standalone',
-    background_color: '#F6F5EF', theme_color: '#14532D',
-    icons: [{ src: '/static/img/ikon.png', sizes: '512x512', type: 'image/png' }],
+    background_color: '#FFFFFF', theme_color: '#14532D',
+    icons: [
+      { src: '/static/img/ikon.png?v=2', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/static/img/ikon-maskable.png?v=2', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
   }));
 });
 app.use(express.urlencoded({ extended: false, limit: '200kb' }));
